@@ -1,3 +1,9 @@
+## [1.0.0-dev.2](https://github.com/viiktr/morphe-patches/compare/v1.0.0-dev.1...v1.0.0-dev.2) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* clarify artist artwork fallback behavior ([f78bfe6](https://github.com/viiktr/morphe-patches/commit/f78bfe635d9c037fc51212e92ad393b7b38b7afb))
+
 ## 1.0.0-dev.1 (2026-12-23)
 
 ### ✨ New Features
