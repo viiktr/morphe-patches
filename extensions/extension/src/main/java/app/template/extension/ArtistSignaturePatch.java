@@ -178,7 +178,7 @@ public final class ArtistSignaturePatch {
 
         Log.d(TAG, "Fetching Apple artist page for: " + artist);
         String html = text(page);
-        int marker = html.indexOf("serialized-server-data");
+        int marker = html.indexOf("id=\"serialized-server-data\"");
         if (marker < 0) {
             Log.d(TAG, "Apple artist page has no serialized-server-data for: " + artist);
             return null;
@@ -190,7 +190,8 @@ public final class ArtistSignaturePatch {
             return null;
         }
 
-        JSONObject header = findHeader(new JSONObject(html.substring(start, end)));
+        JSONObject header = findHeader(new JSONObject(
+                "{\"d\":" + html.substring(start, end) + "}"));
         if (header == null) {
             Log.d(TAG, "Apple artist page has no artist header for: " + artist);
             return null;
@@ -293,6 +294,8 @@ public final class ArtistSignaturePatch {
             }
             if (box == null) svg.setDocumentViewBox(0, 0, width, height);
             int outputHeight = Math.max(1, Math.min(3000, Math.round(MAX_ART_WIDTH * height / width)));
+            svg.setDocumentWidth("100%");
+            svg.setDocumentHeight("100%");
             bitmap = Bitmap.createBitmap(MAX_ART_WIDTH, outputHeight, Bitmap.Config.ARGB_8888);
             svg.renderToCanvas(new Canvas(bitmap));
         } else {
