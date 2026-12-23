@@ -30,7 +30,7 @@ val artistSignaturePatch = patch(
     extendWith("extensions/extension.mpe")
 
     execute {
-        ArtistTitleFingerprint.let {
+        listOf(ArtistTitleFingerprint, VisualArtistTitleFingerprint).forEach {
             val titleView = it.method
                 .getInstruction<TwoRegisterInstruction>(it.instructionMatches[0].index).registerA
             val setTextIndex = it.instructionMatches[3].index
