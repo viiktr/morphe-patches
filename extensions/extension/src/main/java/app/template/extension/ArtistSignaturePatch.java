@@ -118,7 +118,6 @@ public final class ArtistSignaturePatch {
                 }
 
                 if (art == null) art = new Art(null, false);
-                // Do not cache a miss if either network lookup failed.
                 if (!failed) {
                     CACHE.put(artist, art);
                     Log.d(TAG, "Cached settled lookup for: " + artist);
@@ -179,7 +178,7 @@ public final class ArtistSignaturePatch {
 
         Log.d(TAG, "Fetching Apple artist page for: " + artist);
         String html = text(page);
-        int marker = html.indexOf("id=\\"serialized-server-data\\"");
+        int marker = html.indexOf("serialized-server-data");
         if (marker < 0) {
             Log.d(TAG, "Apple artist page has no serialized-server-data for: " + artist);
             return null;
@@ -191,7 +190,7 @@ public final class ArtistSignaturePatch {
             return null;
         }
 
-        JSONObject header = findHeader(new JSONObject("{\\"d\\":" + html.substring(start, end) + "}"));
+        JSONObject header = findHeader(new JSONObject(html.substring(start, end)));
         if (header == null) {
             Log.d(TAG, "Apple artist page has no artist header for: " + artist);
             return null;
