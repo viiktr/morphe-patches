@@ -14,7 +14,7 @@ private const val EXTENSION_CLASS = "Lapp/template/extension/ArtistSignaturePatc
 @Suppress("unused")
 val artistSignaturePatch = patch(
     name = "Apple artist logos and signatures",
-    description = "Shows an Apple Music artist logo, or a handwritten signature when no logo exists.",
+    description = "Uses an Apple Music artist logo first, then a handwritten signature; keeps the original title if neither is available.",
     default = true
 ) {
     compatibleWith(
