@@ -40,3 +40,36 @@ object ArtistTitleFingerprint : Fingerprint(
         string("isSideloadedContext", location = MatchAfterImmediately())
     )
 )
+
+/** Some artist pages use the visual header, which sets its title the same way. */
+object VisualHeaderClassFingerprint : Fingerprint(
+    name = "<clinit>",
+    filters = listOf(
+        string("com/google/android/apps/youtube/music/ui/presenter/MusicVisualHeaderPresenter")
+    )
+)
+
+object VisualArtistTitleFingerprint : Fingerprint(
+    classFingerprint = VisualHeaderClassFingerprint,
+    returnType = "V",
+    parameters = listOf("L", "Ljava/lang/Object;"),
+    filters = listOf(
+        fieldAccess(opcode = Opcode.IGET_OBJECT, type = "Landroid/widget/TextView;"),
+        methodCall(
+            opcode = Opcode.INVOKE_STATIC,
+            parameters = listOf("Landroid/widget/TextView;", "Ljava/lang/CharSequence;"),
+            location = MatchAfterImmediately()
+        ),
+        fieldAccess(
+            opcode = Opcode.IGET_OBJECT,
+            type = "Landroid/widget/TextView;",
+            location = MatchAfterImmediately()
+        ),
+        methodCall(
+            definingClass = "Landroid/widget/TextView;",
+            name = "setText",
+            location = MatchAfterImmediately()
+        ),
+        string("isSideloadedContext", location = MatchAfterImmediately())
+    )
+)
