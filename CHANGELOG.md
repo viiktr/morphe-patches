@@ -1,3 +1,10 @@
+## [1.0.0-dev.3](https://github.com/viiktr/morphe-patches/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-23)
+
+### ✨ New Features
+
+* fingerprint visual artist header ([56a609e](https://github.com/viiktr/morphe-patches/commit/56a609e5c50a8895359d3b5d00a5d98fde4a77db))
+* hook immersive and visual artist headers ([e2aa7ef](https://github.com/viiktr/morphe-patches/commit/e2aa7effb16a839366142540ddf77f993f8d7048))
+
 ## [1.0.0-dev.2](https://github.com/viiktr/morphe-patches/compare/v1.0.0-dev.1...v1.0.0-dev.2) (2026-12-23)
 
 ### 🐛 Bug Fixes
