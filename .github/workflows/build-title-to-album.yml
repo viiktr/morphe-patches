@@ -48,6 +48,41 @@ jobs:
           chmod +x gradlew
           ./gradlew :patches:buildAndroid -PpatchesName="Title to Album" --no-daemon --stacktrace
 
+      - name: Keep only Title to Album patch
+        working-directory: morphe
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import os, tempfile
+
+          archives = list(Path("patches/build/libs").glob("*.mpp"))
+          if len(archives) != 1:
+              raise SystemExit(f"Expected one MPP, found: {archives}")
+          archive = archives[0]
+          keep = {
+              "app.morphe.patches.music.interaction.titlealbum.PlayerTitleAlbumPatchKt",
+              # Required internal dependency; not a separate user feature.
+              "app.morphe.patches.music.misc.extension.SharedExtensionPatchKt",
+          }
+          fd, temp_name = tempfile.mkstemp(suffix=".mpp")
+          os.close(fd)
+          with ZipFile(archive, "r") as src, ZipFile(temp_name, "w", ZIP_DEFLATED) as dst:
+              for item in src.infolist():
+                  data = src.read(item.filename)
+                  if item.filename == "META-INF/morphe/patch-classes":
+                      lines = data.decode("utf-8").splitlines()
+                      header = [line for line in lines if line.startswith(("version=", "max-class-file-version="))]
+                      classes = [line for line in lines if line in keep]
+                      missing = keep - set(classes)
+                      if missing:
+                          raise SystemExit(f"Required patch classes missing: {sorted(missing)}")
+                      data = ("\\n".join(header + classes) + "\\n").encode("utf-8")
+                  dst.writestr(item, data)
+          os.replace(temp_name, archive)
+          print(f"Filtered {archive}: only Title to Album plus its internal shared-extension dependency.")
+          PY
+
       - name: Upload MPP
         uses: actions/upload-artifact@v4
         with:
