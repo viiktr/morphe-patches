@@ -28,6 +28,7 @@ public final class PlayerTitleAlbumPatch {
 
     /** Injection point. Called when the track changes. */
     public static void onVideoId(String videoId) {
+        currentVideoId = videoId;
         Utils.runOnMainThread(PlayerTitleAlbumPatch::install);
     }
 
