@@ -23,7 +23,7 @@ import app.morphe.extension.shared.Utils;
 
 @SuppressWarnings("unused")
 public final class PlayerTitleAlbumPatch {
-    private static View hookedRoot;
+    private static View hookedRoot;\n    private static volatile String currentVideoId;
     private static volatile boolean loading;
 
     /** Injection point. Called when the track changes. */
@@ -63,7 +63,7 @@ public final class PlayerTitleAlbumPatch {
     }
 
     private static void openAlbum(View view) {
-        String videoId = VideoInformation.getVideoId();
+        String videoId = currentVideoId;
         if (videoId == null || videoId.isEmpty()) {
             Utils.showToastShort("No release page for this track");
             return;
@@ -74,7 +74,7 @@ public final class PlayerTitleAlbumPatch {
             try {
                 String albumId = parseAlbumId(requestNext(videoId), videoId);
                 Utils.runOnMainThread(() -> {
-                    if (!videoId.equals(VideoInformation.getVideoId())) return;
+                    if (!videoId.equals(currentVideoId)) return;
                     if (albumId == null) {
                         Utils.showToastShort("No release page for this track");
                         return;
