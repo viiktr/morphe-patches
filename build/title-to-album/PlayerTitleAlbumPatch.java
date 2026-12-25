@@ -23,7 +23,8 @@ import app.morphe.extension.shared.Utils;
 
 @SuppressWarnings("unused")
 public final class PlayerTitleAlbumPatch {
-    private static View hookedRoot;\n    private static volatile String currentVideoId;
+    private static View hookedRoot;
+    private static volatile String currentVideoId;
     private static volatile boolean loading;
 
     /** Injection point. Called when the track changes. */
