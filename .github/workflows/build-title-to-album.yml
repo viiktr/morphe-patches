@@ -62,8 +62,6 @@ jobs:
           archive = archives[0]
           keep = {
               "app.morphe.patches.music.interaction.titlealbum.PlayerTitleAlbumPatchKt",
-              # Required internal dependency; not a separate user feature.
-              "app.morphe.patches.music.misc.extension.SharedExtensionPatchKt",
           }
           fd, temp_name = tempfile.mkstemp(suffix=".mpp")
           os.close(fd)
