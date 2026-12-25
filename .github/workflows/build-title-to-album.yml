@@ -1,0 +1,57 @@
+name: Build experimental title-to-album MPP
+
+on:
+  push:
+    branches:
+      - test/title-to-album-mpp
+    paths:
+      - "build/title-to-album/**"
+      - ".github/workflows/build-title-to-album.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout patch source
+        uses: actions/checkout@v4
+        with:
+          path: patch-source
+
+      - name: Checkout Morphe patcher project
+        uses: actions/checkout@v4
+        with:
+          repository: MorpheApp/morphe-patches
+          ref: main
+          path: morphe
+
+      - name: Install Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Overlay experimental patch
+        run: |
+          mkdir -p morphe/patches/src/main/kotlin/app/morphe/patches/music/interaction/titlealbum
+          mkdir -p morphe/extensions/music/src/main/java/app/morphe/extension/music/patches
+          cp patch-source/build/title-to-album/PlayerTitleAlbumPatch.kt morphe/patches/src/main/kotlin/app/morphe/patches/music/interaction/titlealbum/
+          cp patch-source/build/title-to-album/PlayerTitleAlbumPatch.java morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/
+
+      - name: Build MPP
+        working-directory: morphe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :patches:buildAndroid -PpatchesName="Title to Album" --no-daemon --stacktrace
+
+      - name: Upload MPP
+        uses: actions/upload-artifact@v4
+        with:
+          name: title-to-album-experimental-mpp
+          path: morphe/patches/build/libs/*.mpp
+          if-no-files-found: error
+          retention-days: 30
