@@ -4,7 +4,6 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceXml
-import app.morphe.patcher.util.addInstructionsAtControlFlowLabel
 import app.morphe.patches.music.layout.hide.flyoutmenu.MenuItemIconFingerprint
 import app.morphe.patches.music.misc.command.commandResolverHookPatch
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
@@ -23,8 +22,8 @@ val playerTitleAlbumPatch = patch(
     name = "Player title opens album",
     description = "Tap the song title in the player to open its album, single or EP."
 ) {
-    // The resolver hook is included without the video-information patch. The latter caused
-    // a duplicate injected seek method when combined with other Morphe patches.
+    // Include the native command resolver without the video-information patch. The latter
+    // caused a duplicate injected seek method when combined with other Morphe patches.
     dependsOn(
         sharedExtensionPatch,
         commandResolverHookPatch,
@@ -39,17 +38,19 @@ val playerTitleAlbumPatch = patch(
         val matches = MenuItemIconFingerprint.instructionMatches
         val menuItemRendererField = matches[1].fieldReference
         val iconEnumCall = matches[5]
-        val enumResultRegister = getInstruction<OneRegisterInstruction>(
-            iconEnumCall.index + 1
-        ).registerA
 
-        MenuItemIconFingerprint.method.addInstructions(
-            iconEnumCall.index + 2,
-            """
-                iget-object t0, p0, $menuItemRendererField
-                invoke-static { t0, v$enumResultRegister }, $EXTENSION_CLASS->captureAlbumCommand(Ljava/lang/Object;Ljava/lang/Enum;)V
-            """
-        )
+        MenuItemIconFingerprint.method.apply {
+            val enumResultRegister = getInstruction<OneRegisterInstruction>(
+                iconEnumCall.index + 1
+            ).registerA
+            addInstructions(
+                iconEnumCall.index + 2,
+                """
+                    iget-object t0, p0, $menuItemRendererField
+                    invoke-static { t0, v$enumResultRegister }, $EXTENSION_CLASS->captureAlbumCommand(Ljava/lang/Object;Ljava/lang/Enum;)V
+                """
+            )
+        }
 
         val playerLayouts = mutableListOf("res/layout/watch_while_layout.xml")
         if (is_9_39_or_greater) {
