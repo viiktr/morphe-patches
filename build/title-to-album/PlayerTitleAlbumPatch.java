@@ -1,162 +1,118 @@
 package app.morphe.extension.music.patches;
 
 import android.app.Activity;
-import android.content.Context;
-import android.content.Intent;
-import android.net.Uri;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
+import com.google.protobuf.MessageLite;
 
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.util.Iterator;
-import java.util.Scanner;
-
-import app.morphe.extension.music.shared.VideoInformation;
+import app.morphe.extension.music.shared.CommandResolvers;
+import app.morphe.extension.music.shared.CommandResolvers.CommandResolver;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.innertube.Menu.MenuNavigationItemRenderer;
 
 @SuppressWarnings("unused")
 public final class PlayerTitleAlbumPatch {
-    private static View hookedRoot;
-    private static volatile String currentVideoId;
-    private static volatile boolean loading;
+    private static final String TITLE_CONTAINER_TAG = "morphe_player_title_album_container";
 
-    /** Injection point. Called when the track changes. */
-    public static void onVideoId(String videoId) {
-        currentVideoId = videoId;
-        Utils.runOnMainThread(PlayerTitleAlbumPatch::install);
+    private static volatile byte[] albumCommand;
+    private static volatile String albumTitle;
+    private static View hookedTitle;
+    private static View hookedRoot;
+
+    private PlayerTitleAlbumPatch() {
     }
 
-    private static void install() {
+    /**
+     * Called while the native player menu rows are bound. The app's icon enum identifies
+     * the real Go to album row; MenuItems.parse preserves the original endpoint bytes.
+     */
+    public static void captureAlbumCommand(Object item, Enum<?> icon) {
         try {
+            if (icon == null || !"ALBUM".equals(icon.name()) || !(item instanceof MessageLite)) {
+                return;
+            }
+
+            MenuNavigationItemRenderer renderer = MenuItems.parse(item);
+            if (!renderer.hasNavigationEndpoint()) return;
+
             Activity activity = Utils.getActivity();
             if (activity == null) return;
+
             View root = activity.getWindow().getDecorView();
-            if (root != hookedRoot) {
-                hookedRoot = root;
-                root.getViewTreeObserver().addOnGlobalLayoutListener(() -> attach(root));
+            TextView title = findPlayerTitle(root);
+            if (title == null) {
+                install(root);
+                title = findPlayerTitle(root);
             }
-            attach(root);
+            if (title == null) return;
+
+            CharSequence text = title.getText();
+            if (text == null || text.length() == 0) return;
+
+            // MenuCommand retains the endpoint's unknown protobuf fields. Serializing it
+            // therefore forwards the native navigation command rather than rebuilding it.
+            albumCommand = renderer.getNavigationEndpoint().toByteArray();
+            albumTitle = text.toString();
+            install(root);
         } catch (Exception ex) {
-            Logger.printException(() -> "install failure", ex);
+            Logger.printException(() -> "captureAlbumCommand failure", ex);
         }
     }
 
-    private static void attach(View root) {
-        View song = findById(root, "current_song_view");
-        if (song != null) hook(findById(song, "title"));
-        hook(findById(root, "player_title"));
+    private static void install(View root) {
+        if (root != hookedRoot) {
+            hookedRoot = root;
+            root.getViewTreeObserver().addOnGlobalLayoutListener(() -> attachTitle(root));
+        }
+        attachTitle(root);
     }
 
-    private static View findById(View parent, String name) {
-        int id = parent.getResources().getIdentifier(name, "id", parent.getContext().getPackageName());
-        return id == 0 ? null : parent.findViewById(id);
-    }
-
-    private static void hook(View title) {
-        if (title == null || title.hasOnClickListeners()) return;
+    private static void attachTitle(View root) {
+        TextView title = findPlayerTitle(root);
+        if (title == null || title == hookedTitle) return;
+        hookedTitle = title;
         title.setOnClickListener(PlayerTitleAlbumPatch::openAlbum);
     }
 
+    private static TextView findPlayerTitle(View root) {
+        View container = root.findViewWithTag(TITLE_CONTAINER_TAG);
+        return container == null ? null : firstTextView(container);
+    }
+
+    private static TextView firstTextView(View view) {
+        if (view instanceof TextView) return (TextView) view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView found = firstTextView(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
     private static void openAlbum(View view) {
-        String videoId = currentVideoId;
-        if (videoId == null || videoId.isEmpty()) {
-            Utils.showToastShort("No release page for this track");
+        byte[] command = albumCommand;
+        String expectedTitle = albumTitle;
+        CharSequence currentTitle = ((TextView) view).getText();
+
+        // A command captured for a previous track must never be replayed after the title changes.
+        if (command == null || expectedTitle == null || currentTitle == null
+                || !expectedTitle.contentEquals(currentTitle)) {
             return;
         }
-        if (loading) return;
-        loading = true;
-        Utils.runOnBackgroundThread(() -> {
-            try {
-                String albumId = parseAlbumId(requestNext(videoId), videoId);
-                Utils.runOnMainThread(() -> {
-                    if (!videoId.equals(currentVideoId)) return;
-                    if (albumId == null) {
-                        Utils.showToastShort("No release page for this track");
-                        return;
-                    }
-                    Context context = view.getContext();
-                    context.startActivity(new Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://music.youtube.com/browse/" + albumId))
-                            .setPackage(context.getPackageName()));
-                });
-            } catch (Exception ex) {
-                Logger.printInfo(() -> "album lookup failure", ex);
-                Utils.showToastShort("Could not load release page");
-            } finally {
-                loading = false;
+
+        Utils.runOnMainThreadNowOrLater(() -> {
+            for (CommandResolver resolver : CommandResolvers.getCommandResolvers()) {
+                try {
+                    resolver.patch_resolveCommand(command);
+                } catch (Exception ex) {
+                    Logger.printException(() -> "openAlbum failure", ex);
+                }
             }
         });
-    }
-
-    private static JSONObject requestNext(String videoId) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(
-                "https://music.youtube.com/youtubei/v1/next?prettyPrint=false").openConnection();
-        try {
-            connection.setConnectTimeout(8000);
-            connection.setReadTimeout(8000);
-            connection.setRequestMethod("POST");
-            connection.setRequestProperty("Content-Type", "application/json");
-            connection.setDoOutput(true);
-            JSONObject client = new JSONObject()
-                    .put("clientName", "WEB_REMIX")
-                    .put("clientVersion", "1.20261201.01.00");
-            JSONObject body = new JSONObject()
-                    .put("context", new JSONObject().put("client", client))
-                    .put("videoId", videoId);
-            try (OutputStream out = connection.getOutputStream()) {
-                out.write(body.toString().getBytes(StandardCharsets.UTF_8));
-            }
-            try (InputStream in = connection.getInputStream();
-                 Scanner scanner = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
-                return new JSONObject(scanner.next());
-            }
-        } finally {
-            connection.disconnect();
-        }
-    }
-
-    static String parseAlbumId(Object node, String videoId) {
-        if (node instanceof JSONObject) {
-            JSONObject object = (JSONObject) node;
-            JSONObject row = object.optJSONObject("playlistPanelVideoRenderer");
-            if (row != null && videoId.equals(row.optString("videoId"))) return findAlbumId(row);
-            for (Iterator<String> keys = object.keys(); keys.hasNext();) {
-                String found = parseAlbumId(object.opt(keys.next()), videoId);
-                if (found != null) return found;
-            }
-        } else if (node instanceof JSONArray) {
-            JSONArray array = (JSONArray) node;
-            for (int i = 0; i < array.length(); i++) {
-                String found = parseAlbumId(array.opt(i), videoId);
-                if (found != null) return found;
-            }
-        }
-        return null;
-    }
-
-    private static String findAlbumId(Object node) {
-        if (node instanceof JSONObject) {
-            JSONObject object = (JSONObject) node;
-            String id = object.optString("browseId");
-            if (id.startsWith("MPREb_")) return id;
-            for (Iterator<String> keys = object.keys(); keys.hasNext();) {
-                String found = findAlbumId(object.opt(keys.next()));
-                if (found != null) return found;
-            }
-        } else if (node instanceof JSONArray) {
-            JSONArray array = (JSONArray) node;
-            for (int i = 0; i < array.length(); i++) {
-                String found = findAlbumId(array.opt(i));
-                if (found != null) return found;
-            }
-        }
-        return null;
     }
 }
