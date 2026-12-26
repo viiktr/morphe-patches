@@ -9,7 +9,7 @@ import app.morphe.patches.music.misc.command.commandResolverHookPatch
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
 import app.morphe.patches.music.misc.playservice.is_9_39_or_greater
 import app.morphe.patches.music.misc.playservice.versionCheckPatch
-import app.morphe.patches.shared.misc.resources.addResourcesPatch
+import app.morphe.patches.all.misc.resources.addResourcesPatch
 import app.morphe.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
