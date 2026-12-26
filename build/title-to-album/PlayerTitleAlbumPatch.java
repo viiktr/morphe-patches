@@ -91,6 +91,15 @@ public final class PlayerTitleAlbumPatch {
         }
     }
 
+    /** Called from the watch-while layout's onFinishInflate hook. */
+    public static void installTitleHook(View root) {
+        try {
+            if (root != null) install(root);
+        } catch (Exception ex) {
+            Logger.printException(() -> "installTitleHook failure", ex);
+        }
+    }
+
     private static void install(View root) {
         if (root != hookedRoot) {
             hookedRoot = root;
