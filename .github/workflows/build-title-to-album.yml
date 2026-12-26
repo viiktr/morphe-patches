@@ -78,7 +78,7 @@ jobs:
                       classes = [line for line in lines if line and not line.startswith(("version=", "max-class-file-version="))]
                       if target not in classes:
                           raise SystemExit(f"Target patch missing from manifest: {classes}")
-                      data = ("\\n".join(headers + [target]) + "\\n").encode("utf-8")
+                      data = (chr(10).join(headers + [target]) + chr(10)).encode("utf-8")
                   dst.writestr(item, data)
 
           os.replace(temp_name, archive)
