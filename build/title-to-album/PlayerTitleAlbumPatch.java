@@ -14,7 +14,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
-import app.morphe.extension.music.shared.innertube.Menu.MenuNavigationItemRenderer;
+import app.morphe.extension.shared.innertube.Menu.MenuNavigationItemRenderer;
 
 @SuppressWarnings("unused")
 public final class PlayerTitleAlbumPatch {
