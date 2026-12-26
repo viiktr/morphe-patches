@@ -1,20 +1,24 @@
 package app.morphe.patches.music.interaction.titlealbum
 
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.util.addPatchInterface
 import app.morphe.patches.music.layout.hide.flyoutmenu.MenuItemIconFingerprint
-import app.morphe.patches.music.misc.command.commandResolverHookPatch
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
 import app.morphe.patches.music.misc.playservice.is_9_39_or_greater
 import app.morphe.patches.music.misc.playservice.versionCheckPatch
 import app.morphe.patches.all.misc.resources.addResourcesPatch
+import app.morphe.patches.youtube.interaction.downloads.ResolveCommandFingerprint
 import app.morphe.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
 private const val EXTENSION_CLASS =
     "Lapp/morphe/extension/music/patches/PlayerTitleAlbumPatch;"
+private const val NATIVE_RESOLVER_INTERFACE =
+    "Lapp/morphe/extension/music/patches/PlayerTitleAlbumPatch\$NativeCommandResolver;"
 private const val TITLE_CONTAINER_TAG = "morphe_player_title_album_container"
 
 @Suppress("unused")
@@ -22,19 +26,36 @@ val playerTitleAlbumPatch = patch(
     name = "Player title opens album",
     description = "Tap the song title in the player to open its album, single or EP."
 ) {
-    // Include the native command resolver without the video-information patch. The latter
-    // caused a duplicate injected seek method when combined with other Morphe patches.
+    // Implement a patch-local resolver interface. This passes the original protobuf object
+    // directly to YouTube Music's resolver and deliberately avoids FixProtoLibraryPatch.
     dependsOn(
         sharedExtensionPatch,
-        commandResolverHookPatch,
         versionCheckPatch,
         addResourcesPatch
     )
     compatibleWith(COMPATIBILITY_YOUTUBE_MUSIC)
 
     execute {
-        // The native menu item uses the ALBUM icon. Capture its own serialized navigation
-        // endpoint after the app resolves the icon enum; no URL or endpoint is synthesized.
+        val resolveMethod = ResolveCommandFingerprint.method
+        val commandType = resolveMethod.parameterTypes.first().toString()
+
+        ResolveCommandFingerprint.classDef.addPatchInterface(
+            NATIVE_RESOLVER_INTERFACE,
+            "patch_resolveNativeCommand",
+            """
+                check-cast p1, $commandType
+                new-instance v0, Ljava/util/HashMap;
+                invoke-direct { v0 }, Ljava/util/HashMap;-><init>()V
+                invoke-virtual { p0, p1, v0 }, $resolveMethod
+                return-void
+            """
+        )
+        resolveMethod.addInstruction(
+            0,
+            "invoke-static { p0 }, $EXTENSION_CLASS->setNativeCommandResolver($NATIVE_RESOLVER_INTERFACE)V"
+        )
+
+        // Capture the real Go to album menu command from its native ALBUM icon row.
         val matches = MenuItemIconFingerprint.instructionMatches
         val menuItemRendererField = matches[1].fieldReference
         val iconEnumCall = matches[5]
@@ -54,7 +75,6 @@ val playerTitleAlbumPatch = patch(
 
         val playerLayouts = mutableListOf("res/layout/watch_while_layout.xml")
         if (is_9_39_or_greater) {
-            // The server can defer the player and inflate this alternate layout.
             playerLayouts += "res/layout/watch_while_layout_player.xml"
         }
 
