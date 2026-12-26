@@ -1,6 +1,8 @@
 package app.morphe.extension.music.patches;
 
 import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -33,6 +35,7 @@ public final class PlayerTitleAlbumPatch {
 
     private static volatile MessageLite albumCommand;
     private static volatile String albumTitle;
+    private static volatile String pendingAlbumTitle;
     private static View hookedTitle;
     private static View hookedRoot;
 
@@ -86,6 +89,15 @@ public final class PlayerTitleAlbumPatch {
             albumCommand = command;
             albumTitle = text.toString();
             install(root);
+
+            // If the user tapped the title before the menu command was available,
+            // the title handler opened the native overflow menu. Resolve as soon as
+            // the ALBUM row has been bound, after the menu binder returns.
+            String pending = pendingAlbumTitle;
+            if (pending != null && pending.equals(albumTitle)) {
+                pendingAlbumTitle = null;
+                new Handler(Looper.getMainLooper()).post(PlayerTitleAlbumPatch::executeCapturedAlbumCommand);
+            }
         } catch (Exception ex) {
             Logger.printException(() -> "captureAlbumCommand failure", ex);
         }
@@ -133,14 +145,52 @@ public final class PlayerTitleAlbumPatch {
     }
 
     private static void openAlbum(View view) {
+        CharSequence currentTitle = ((TextView) view).getText();
+        if (currentTitle == null || currentTitle.length() == 0) return;
+
         MessageLite command = albumCommand;
         String expectedTitle = albumTitle;
-        CharSequence currentTitle = ((TextView) view).getText();
-
-        if (command == null || expectedTitle == null || currentTitle == null
-                || !expectedTitle.contentEquals(currentTitle)) {
+        if (command != null && expectedTitle != null && expectedTitle.contentEquals(currentTitle)) {
+            executeCapturedAlbumCommand();
             return;
         }
+
+        // No album command has been captured yet. Open the app's own overflow menu
+        // programmatically; its ALBUM row binder supplies the original command.
+        pendingAlbumTitle = currentTitle.toString();
+        View overflow = findOverflowButton(view.getRootView());
+        if (overflow == null || !overflow.performClick()) {
+            pendingAlbumTitle = null;
+            Logger.print(() -> "Player title tapped but native overflow button was not found");
+        }
+    }
+
+    private static View findOverflowButton(View root) {
+        try {
+            int castId = root.getContext().getResources().getIdentifier(
+                    "cast_button_container", "id", root.getContext().getPackageName());
+            if (castId == 0) return null;
+            View castButton = root.findViewById(castId);
+            if (castButton == null || !(castButton.getParent() instanceof ViewGroup)) return null;
+
+            ViewGroup topBar = (ViewGroup) castButton.getParent();
+            int castIndex = topBar.indexOfChild(castButton);
+            // The native top bar order is collapse, spacer, audio/video switch, cast, overflow.
+            for (int i = topBar.getChildCount() - 1; i > castIndex; i--) {
+                View candidate = topBar.getChildAt(i);
+                if (candidate.getVisibility() == View.VISIBLE && candidate.isClickable()) {
+                    return candidate;
+                }
+            }
+        } catch (Exception ex) {
+            Logger.printException(() -> "findOverflowButton failure", ex);
+        }
+        return null;
+    }
+
+    private static void executeCapturedAlbumCommand() {
+        MessageLite command = albumCommand;
+        if (command == null) return;
 
         Utils.runOnMainThreadNowOrLater(() -> {
             List<NativeCommandResolver> existing = new ArrayList<>(resolvers.size());
