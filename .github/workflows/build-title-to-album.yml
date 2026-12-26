@@ -1,4 +1,4 @@
-name: Build experimental title-to-album MPP
+name: Build one-patch Title to Album MPP
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
     paths:
       - "build/title-to-album/**"
       - ".github/workflows/build-title-to-album.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,7 +34,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Overlay experimental patch
+      - name: Overlay the single custom patch
         run: |
           mkdir -p morphe/patches/src/main/kotlin/app/morphe/patches/music/interaction/titlealbum
           mkdir -p morphe/extensions/music/src/main/java/app/morphe/extension/music/patches
@@ -48,7 +49,7 @@ jobs:
           chmod +x gradlew
           ./gradlew :patches:buildAndroid -PpatchesName="Title to Album" --no-daemon --stacktrace
 
-      - name: Keep only Title to Album patch
+      - name: Filter selectable patches and verify manifest
         working-directory: morphe
         run: |
           python3 - <<'PY'
@@ -58,33 +59,42 @@ jobs:
 
           archives = list(Path("patches/build/libs").glob("*.mpp"))
           if len(archives) != 1:
-              raise SystemExit(f"Expected one MPP, found: {archives}")
+              raise SystemExit(f"Expected exactly one MPP, found: {archives}")
+
           archive = archives[0]
-          keep = {
-              "app.morphe.patches.music.interaction.titlealbum.PlayerTitleAlbumPatchKt",
-          }
+          manifest_name = "META-INF/morphe/patch-classes"
+          target = "app.morphe.patches.music.interaction.titlealbum.PlayerTitleAlbumPatchKt"
           fd, temp_name = tempfile.mkstemp(suffix=".mpp")
           os.close(fd)
+
           with ZipFile(archive, "r") as src, ZipFile(temp_name, "w", ZIP_DEFLATED) as dst:
+              if manifest_name not in src.namelist():
+                  raise SystemExit(f"Missing {manifest_name} in generated MPP")
               for item in src.infolist():
                   data = src.read(item.filename)
-                  if item.filename == "META-INF/morphe/patch-classes":
+                  if item.filename == manifest_name:
                       lines = data.decode("utf-8").splitlines()
-                      header = [line for line in lines if line.startswith(("version=", "max-class-file-version="))]
-                      classes = [line for line in lines if line in keep]
-                      missing = keep - set(classes)
-                      if missing:
-                          raise SystemExit(f"Required patch classes missing: {sorted(missing)}")
-                      data = ("\\n".join(header + classes) + "\\n").encode("utf-8")
+                      headers = [line for line in lines if line.startswith(("version=", "max-class-file-version="))]
+                      classes = [line for line in lines if line and not line.startswith(("version=", "max-class-file-version="))]
+                      if target not in classes:
+                          raise SystemExit(f"Target patch missing from manifest: {classes}")
+                      data = ("\\n".join(headers + [target]) + "\\n").encode("utf-8")
                   dst.writestr(item, data)
+
           os.replace(temp_name, archive)
-          print(f"Filtered {archive}: only Title to Album plus its internal shared-extension dependency.")
+
+          with ZipFile(archive, "r") as check:
+              lines = check.read(manifest_name).decode("utf-8").splitlines()
+              classes = [line for line in lines if line and not line.startswith(("version=", "max-class-file-version="))]
+              if classes != [target]:
+                  raise SystemExit(f"MPP must expose exactly one selectable patch; found: {classes}")
+          print(f"Verified one selectable patch: {target}")
           PY
 
       - name: Upload MPP
         uses: actions/upload-artifact@v4
         with:
-          name: title-to-album-experimental-mpp
+          name: player-title-opens-album-mpp
           path: morphe/patches/build/libs/*.mpp
           if-no-files-found: error
           retention-days: 30
