@@ -7,17 +7,31 @@ import android.widget.TextView;
 
 import com.google.protobuf.MessageLite;
 
-import app.morphe.extension.music.shared.CommandResolvers;
-import app.morphe.extension.music.shared.CommandResolvers.CommandResolver;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
-import app.morphe.extension.shared.innertube.Menu.MenuNavigationItemRenderer;
+import app.morphe.extension.music.shared.innertube.Menu.MenuNavigationItemRenderer;
 
 @SuppressWarnings("unused")
 public final class PlayerTitleAlbumPatch {
     private static final String TITLE_CONTAINER_TAG = "morphe_player_title_album_container";
 
-    private static volatile byte[] albumCommand;
+    /**
+     * Implemented directly by YouTube Music's command resolver class during patching.
+     * Object is used for the obfuscated app-specific protobuf command type.
+     */
+    public interface NativeCommandResolver {
+        void patch_resolveNativeCommand(Object command);
+    }
+
+    private static final List<WeakReference<NativeCommandResolver>> resolvers =
+            new CopyOnWriteArrayList<>();
+
+    private static volatile MessageLite albumCommand;
     private static volatile String albumTitle;
     private static View hookedTitle;
     private static View hookedRoot;
@@ -25,9 +39,25 @@ public final class PlayerTitleAlbumPatch {
     private PlayerTitleAlbumPatch() {
     }
 
+    public static void setNativeCommandResolver(NativeCommandResolver resolver) {
+        try {
+            for (WeakReference<NativeCommandResolver> ref : resolvers) {
+                NativeCommandResolver existing = ref.get();
+                if (existing == null) {
+                    resolvers.remove(ref);
+                } else if (existing == resolver) {
+                    return;
+                }
+            }
+            resolvers.add(new WeakReference<>(resolver));
+        } catch (Exception ex) {
+            Logger.printException(() -> "setNativeCommandResolver failure", ex);
+        }
+    }
+
     /**
-     * Called while the native player menu rows are bound. The app's icon enum identifies
-     * the real Go to album row; MenuItems.parse preserves the original endpoint bytes.
+     * Called while native player menu rows are bound. The ALBUM icon identifies the
+     * real Go to album row; retain its protobuf command object without serializing/reparsing.
      */
     public static void captureAlbumCommand(Object item, Enum<?> icon) {
         try {
@@ -38,6 +68,7 @@ public final class PlayerTitleAlbumPatch {
             MenuNavigationItemRenderer renderer = MenuItems.parse(item);
             if (!renderer.hasNavigationEndpoint()) return;
 
+            MessageLite command = renderer.getNavigationEndpoint();
             Activity activity = Utils.getActivity();
             if (activity == null) return;
 
@@ -52,9 +83,7 @@ public final class PlayerTitleAlbumPatch {
             CharSequence text = title.getText();
             if (text == null || text.length() == 0) return;
 
-            // MenuCommand retains the endpoint's unknown protobuf fields. Serializing it
-            // therefore forwards the native navigation command rather than rebuilding it.
-            albumCommand = renderer.getNavigationEndpoint().toByteArray();
+            albumCommand = command;
             albumTitle = text.toString();
             install(root);
         } catch (Exception ex) {
@@ -95,20 +124,24 @@ public final class PlayerTitleAlbumPatch {
     }
 
     private static void openAlbum(View view) {
-        byte[] command = albumCommand;
+        MessageLite command = albumCommand;
         String expectedTitle = albumTitle;
         CharSequence currentTitle = ((TextView) view).getText();
 
-        // A command captured for a previous track must never be replayed after the title changes.
         if (command == null || expectedTitle == null || currentTitle == null
                 || !expectedTitle.contentEquals(currentTitle)) {
             return;
         }
 
         Utils.runOnMainThreadNowOrLater(() -> {
-            for (CommandResolver resolver : CommandResolvers.getCommandResolvers()) {
+            List<NativeCommandResolver> existing = new ArrayList<>(resolvers.size());
+            for (WeakReference<NativeCommandResolver> ref : resolvers) {
+                NativeCommandResolver resolver = ref.get();
+                if (resolver != null) existing.add(resolver);
+            }
+            for (NativeCommandResolver resolver : existing) {
                 try {
-                    resolver.patch_resolveCommand(command);
+                    resolver.patch_resolveNativeCommand(command);
                 } catch (Exception ex) {
                     Logger.printException(() -> "openAlbum failure", ex);
                 }
