@@ -10,6 +10,7 @@ import app.morphe.patches.music.layout.hide.flyoutmenu.MenuItemIconFingerprint
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
 import app.morphe.patches.music.misc.playservice.is_9_39_or_greater
 import app.morphe.patches.music.misc.playservice.versionCheckPatch
+import app.morphe.patches.music.layout.miniplayer.MppWatchWhileLayoutFingerprint
 import app.morphe.patches.all.misc.resources.addResourcesPatch
 import app.morphe.patches.youtube.interaction.downloads.ResolveCommandFingerprint
 import app.morphe.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
@@ -53,6 +54,13 @@ val playerTitleAlbumPatch = patch(
         resolveMethod.addInstruction(
             0,
             "invoke-static { p0 }, $EXTENSION_CLASS->setNativeCommandResolver($NATIVE_RESOLVER_INTERFACE)V"
+        )
+
+        // Install the title listener as soon as the player layout is inflated. Previously
+        // this only happened while binding the three-dot menu, so a normal title tap did nothing.
+        MppWatchWhileLayoutFingerprint.method.addInstruction(
+            0,
+            "invoke-static { p0 }, $EXTENSION_CLASS->installTitleHook(Landroid/view/View;)V"
         )
 
         // Capture the real Go to album menu command from its native ALBUM icon row.
