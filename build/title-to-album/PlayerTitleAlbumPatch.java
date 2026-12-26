@@ -161,7 +161,6 @@ public final class PlayerTitleAlbumPatch {
         View overflow = findOverflowButton(view.getRootView());
         if (overflow == null || !overflow.performClick()) {
             pendingAlbumTitle = null;
-            Logger.print(() -> "Player title tapped but native overflow button was not found");
         }
     }
 
